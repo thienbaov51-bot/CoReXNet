@@ -89,6 +89,22 @@
       "scaler_std_sha256": "d67eced2dcfbb07f9b20c18b98268b465d366d94d89dfefad3537222b0d3252d",
       "raw_array_sha256": "81ec08c014d67dbecf612b64d6aa577f08913cc30713b476c286da2d60f1383b",
       "array_hash_pin_basis": "Exact legacy experiment NPZ identity matched after container metadata normalization"
+    },
+    "PEMS07": {
+      "bounds": [
+        16934,
+        22579,
+        28224
+      ],
+      "channels": 883,
+      "full_data_bytes": 119595495,
+      "full_data_sha256": "042e58b6185afa912a9a4ccfc2fdacb787255d5a37d9fad8429b79f78b60627f",
+      "rows": 28224,
+      "scaler_mean_sha256": "ce30bdb6a97ffe325e1d700edd3b4a6a5f3b32e1c2479bdddebc6cdbb5223147",
+      "scaler_std_sha256": "954c9a404d353449e2148812719bf8a6a1e153ec08a6e0e8bab25dbd09d830a5",
+      "raw_array_sha256": "d66d1a7a3734a5818171a3dd769b39bddcd4f107cdf7e2614db48c491708b3a9",
+      "normalized_array_sha256": "1d29bc3b0b83cd3b75d9e76694039447d803b8c73f195d5fba724015c05c1464",
+      "array_hash_pin_basis": "Original completed PEMS07 full prepared NPZ and bitwise verified original-value, normalized and TRAIN-scaler arrays"
     }
   },
   "raw_sha256": {
@@ -133,6 +149,13 @@
       "sha256": "b1439c28a631766bd05ee327f1f430a887b9f53b38a8cd5c0769ded1fd4aaf5a",
       "original_raw_sha_pin_available": true,
       "filename": "australian_electricity_demand_dataset.zip"
+    },
+    "PEMS07": {
+      "url": "https://raw.githubusercontent.com/guoshnBJTU/ASTGNN/9c2e19b98c4cedf1f35214d8789685b6381b3aad/data/PEMS07/PEMS07.npz",
+      "bytes": 43705518,
+      "sha256": "a07887e610aa986276209bc9384d14ed7858fdcad1ded67f53dca19eb828600b",
+      "original_raw_sha_pin_available": true,
+      "filename": "PEMS07.npz"
     }
   },
   "local_versions": {

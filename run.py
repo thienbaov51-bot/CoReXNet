@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 HERE = Path(__file__).resolve().parent
-DATASETS = ("Electricity", "PEMS03", "PEMS04", "PEMS08", "Solar", "AEMO5")
+DATASETS = ("Electricity", "PEMS03", "PEMS04", "PEMS07", "PEMS08", "Solar", "AEMO5")
 HORIZONS = (96, 192, 336, 720)
 SEEDS = (2026, 2027, 2028)
 

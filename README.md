@@ -16,9 +16,9 @@ The command trains CoReXNet, selects the checkpoint by validation MSE and evalua
 
 ## Data
 
-[Download all six preprocessed datasets](https://github.com/thienbaov51-bot/CoReXNet/releases/tag/data-v1.0.0) · [Data format and splits](data/README.md)
+[Download all seven preprocessed datasets](https://github.com/thienbaov51-bot/CoReXNet/releases/tag/data-v1.1.0) · [Data format and splits](data/README.md)
 
-The archive includes standardized arrays, normalization statistics, chronological splits and forecasting indices for Electricity, PEMS03, PEMS04, PEMS08, Solar and AEMO5.
+The archive includes standardized arrays, normalization statistics, chronological splits and forecasting indices for Electricity, PEMS03, PEMS04, PEMS07, PEMS08, Solar and AEMO5.
 
 ## Experiments
 
@@ -30,4 +30,10 @@ The archive includes standardized arrays, normalization statistics, chronologica
 - Ablation experiments: [ablations/](ablations/README.md)
 - Reported per-seed results: `results/`
 
-To run another setting, change `--dataset`, `--horizon` and `--seed` in the command above. [Dataset and baseline sources](THIRD_PARTY_NOTICES.md).
+To run PEMS07, use `python run.py --dataset PEMS07 --horizon 96 --seed 2026`. Change `--horizon` and `--seed` for the other settings. [Dataset and baseline sources](THIRD_PARTY_NOTICES.md).
+
+## Results
+
+[Main table Word](results/main_results.docx) · [Three-seed means and standard deviations](results/main_mean_sd.csv) · [Per-seed test results](results/main_all_seed_raw.csv)
+
+The main results cover seven datasets, eight models and four horizons, with 224 three-seed settings and 672 per-seed test records. [PEMS07 results](results/pems07_mean_sd.csv).

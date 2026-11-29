@@ -16,10 +16,10 @@ import urllib.request
 import zipfile
 
 HERE = Path(__file__).resolve().parent
-RELEASE_URL = "https://github.com/thienbaov51-bot/CoReXNet/releases/download/data-v1.0.0/CoReXNet_preprocessed_data_v1.zip"
-# Immutable public data-v1.0.0 release, verified after anonymous download.
-EXPECTED_ARCHIVE_SHA256 = "c5406d886a575bed7258c57137065190b72d20aadaffe333fc6116079cf80d3c"
-DATASETS = ("Electricity", "PEMS03", "PEMS04", "PEMS08", "Solar", "AEMO5")
+RELEASE_URL = "https://github.com/thienbaov51-bot/CoReXNet/releases/download/data-v1.1.0/CoReXNet_preprocessed_data_v1_1.zip"
+# Immutable seven-dataset release, verified before publication.
+EXPECTED_ARCHIVE_SHA256 = "74efbc72b231e080940a3b567e0718a8069e17a7adbb586a9851613a09ad276a"
+DATASETS = ("Electricity", "PEMS03", "PEMS04", "PEMS07", "PEMS08", "Solar", "AEMO5")
 EXPECTED_MEMBERS = {f"{name}.npz" for name in DATASETS} | {
     f"{name}.metadata.json" for name in DATASETS
 } | {"DATA_MANIFEST.json", "data_manifest.json", "README.txt", "SHA256SUMS"}
@@ -27,6 +27,12 @@ MAX_ARCHIVE_BYTES = 1 << 30
 MAX_MEMBER_BYTES = 512 << 20
 MAX_EXPANDED_BYTES = 2 << 30
 BLOCK_SIZE = 1 << 20
+LEGACY_DOCUMENT_SHA256 = {
+    "DATA_MANIFEST.json": "c39c83af2e3a6c132fda62eab71fe401e25693d23531c4aef7edc90845276eac",
+    "data_manifest.json": "c39c83af2e3a6c132fda62eab71fe401e25693d23531c4aef7edc90845276eac",
+    "README.txt": "9d824fdbcd9da9cf9caa5f85f1b69fa6f3c18d84bbeddd0f1fc4dd3e50b0cecf",
+    "SHA256SUMS": "3af4ca578c426b1670434bcaaec84eaad6402d64d3cb3cdc938cfc596226958c",
+}
 
 
 def sha256(path):
@@ -60,7 +66,7 @@ def require_plain_output_path(path):
 
 
 def download(temporary_path):
-    request = urllib.request.Request(RELEASE_URL, headers={"User-Agent": "CoReXNet-data-downloader/1.0"})
+    request = urllib.request.Request(RELEASE_URL, headers={"User-Agent": "CoReXNet-data-downloader/1.1"})
     try:
         with urllib.request.urlopen(request, timeout=60) as response:
             length = response.headers.get("Content-Length")
@@ -75,7 +81,7 @@ def download(temporary_path):
                     stream.write(block)
     except urllib.error.HTTPError as error:
         if error.code == 404:
-            raise RuntimeError("The data-v1.0.0 release is not available at the published URL (HTTP 404). No prepared data were installed.") from error
+            raise RuntimeError("The data-v1.1.0 release is not available at the published URL (HTTP 404). No prepared data were installed.") from error
         raise RuntimeError(f"Could not download the data release (HTTP {error.code}). No prepared data were installed.") from error
     except urllib.error.URLError as error:
         raise RuntimeError(f"Could not access the data release: {error.reason}. No prepared data were installed.") from error
@@ -97,7 +103,7 @@ def checksum_manifest(raw):
             raise ValueError(f"Duplicate checksum entry: {name}")
         expected[name] = digest.lower()
     if set(expected) != EXPECTED_MEMBERS - {"SHA256SUMS"}:
-        raise ValueError("SHA256SUMS does not cover exactly the 15 data/document members")
+        raise ValueError("SHA256SUMS does not cover exactly the 17 data/document members")
     return expected
 
 
@@ -156,23 +162,45 @@ def verify_and_stage(archive_path, stage):
 
 def install(verified, output):
     # Preflight the whole destination before writing any final file. A rerun
-    # skips identical existing files and never replaces a different dataset.
+    # skips identical datasets. Only the exact v1.0 global documents can upgrade.
     for name, record in verified.items():
         destination = output / safe_filename(name)
         if destination.is_symlink() or getattr(destination, "is_junction", lambda: False)():
             raise ValueError(f"Existing destination is a link: {destination}")
         if destination.exists():
-            if (not destination.is_file() or destination.stat().st_size != record["bytes"]
-                    or sha256(destination) != record["sha256"]):
+            actual = sha256(destination) if destination.is_file() else None
+            if actual != record["sha256"] and actual != LEGACY_DOCUMENT_SHA256.get(name):
                 raise FileExistsError(f"Existing file differs from the release and will not be overwritten: {destination}")
+            if actual is None:
+                raise FileExistsError(f"Existing destination is not a regular file: {destination}")
+            if actual == record["sha256"] and destination.stat().st_size != record["bytes"]:
+                raise ValueError(f"Existing destination byte count mismatch: {destination}")
     output.mkdir(parents=True, exist_ok=True)
     installed, skipped = [], []
     for name, record in verified.items():
         destination = output / name
         if destination.exists():
-            if sha256(destination) != record["sha256"]:
+            current = sha256(destination)
+            if current == record["sha256"]:
+                skipped.append(name)
+                continue
+            if current != LEGACY_DOCUMENT_SHA256.get(name):
                 raise FileExistsError(f"Destination changed during installation: {destination}")
-            skipped.append(name)
+            # Atomically upgrade release index documents, preserving dataset bytes.
+            with tempfile.NamedTemporaryFile(dir=output, prefix=".corexnet_index_", delete=False) as temporary:
+                staged_document = Path(temporary.name)
+                with record["staged_file"].open("rb") as source:
+                    shutil.copyfileobj(source, temporary, length=BLOCK_SIZE)
+            try:
+                if sha256(staged_document) != record["sha256"]:
+                    raise ValueError(f"Staged document checksum mismatch: {name}")
+                os.replace(staged_document, destination)
+                if sha256(destination) != record["sha256"]:
+                    raise ValueError(f"Upgraded document checksum mismatch: {name}")
+            finally:
+                if staged_document.exists():
+                    staged_document.unlink()
+            installed.append(name)
             continue
         # Exclusive creation also prevents overwriting a concurrent writer.
         with record["staged_file"].open("rb") as source, destination.open("xb") as target:
@@ -202,7 +230,7 @@ def main():
                 if not archive_path.is_file() or archive_path.stat().st_size > MAX_ARCHIVE_BYTES:
                     raise ValueError("Local archive is not a regular file within the download size limit")
             else:
-                archive_path = temporary / "CoReXNet_preprocessed_data_v1.zip"
+                archive_path = temporary / "CoReXNet_preprocessed_data_v1_1.zip"
                 download(archive_path)
             archive_hash = sha256(archive_path)
             if args.sha256 and archive_hash != args.sha256.lower():

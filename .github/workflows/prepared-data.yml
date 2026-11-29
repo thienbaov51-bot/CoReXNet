@@ -1,0 +1,56 @@
+name: Verify and publish prepared data
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/prepared-data.yml'
+      - 'scripts/extend_prepared_data.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prepared-data:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.3'
+      - name: Install verification dependencies
+        run: |
+          python -m pip install numpy==1.26.4
+          python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - name: Check model and data code
+        run: python -B smoke_test.py
+      - name: Build all seven prepared datasets
+        run: python -B scripts/extend_prepared_data.py --output-dir build/data
+      - name: Verify the complete archive and prepared arrays
+        run: |
+          python -B download_data.py --archive build/data/CoReXNet_preprocessed_data_v1_1.zip --output build/reader-check
+          for dataset in Electricity PEMS03 PEMS04 PEMS07 PEMS08 Solar AEMO5; do
+            python -B run.py --dataset "$dataset" --check-data --data-root build/reader-check
+          done
+      - name: Publish the prepared data
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_COMMIT: ${{ github.sha }}
+        run: |
+          if gh release view data-v1.1.0 >/dev/null 2>&1; then
+            echo 'The verified data-v1.1.0 release is already published.'
+            exit 0
+          fi
+          cat > build/release-notes.md <<'EOF'
+          Preprocessed data for Electricity, PEMS03, PEMS04, PEMS07, PEMS08, Solar and AEMO5.
+
+          Includes standardized arrays, training normalization statistics, chronological splits and forecast indices for L=96 and H=96/192/336/720.
+
+          Download the ZIP below or run `python download_data.py`. [Data format](https://github.com/thienbaov51-bot/CoReXNet/blob/main/data/README.md).
+          EOF
+          gh release create data-v1.1.0 build/data/CoReXNet_preprocessed_data_v1_1.zip build/data/CoReXNet_preprocessed_data_v1_1.zip.sha256 --target "$RELEASE_COMMIT" --title 'CoReXNet preprocessed data' --notes-file build/release-notes.md
