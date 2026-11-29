@@ -1,0 +1,106 @@
+name: Verify reviewer access and reproducibility
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/reviewer-access.yml'
+      - 'README.md'
+      - 'data/README.md'
+      - 'requirements.txt'
+      - 'reproduce.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reviewer-access:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.3'
+      - name: Install the verification environment
+        run: |
+          python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r requirements.txt
+      - name: Check the original model on CPU
+        run: python -B smoke_test.py
+      - name: Verify the CoReXNet command matrix
+        run: |
+          python -B reproduce.py --dry-run
+          python -B reproduce.py --datasets PEMS07 --horizons 96 --seeds 2026 2027 2028 --dry-run
+          python - <<'PY'
+          import itertools
+          import reproduce
+          args = reproduce.parse_args(['--dry-run'])
+          commands = list(reproduce.commands(args))
+          triples = {(c[c.index('--dataset') + 1], int(c[c.index('--horizon') + 1]), int(c[c.index('--seed') + 1])) for c in commands}
+          expected = set(itertools.product(('Electricity', 'PEMS03', 'PEMS04', 'PEMS07', 'PEMS08', 'Solar', 'AEMO5'), (96, 192, 336, 720), (2026, 2027, 2028)))
+          assert len(commands) == len(triples) == 84 and triples == expected
+          print('All 84 CoReXNet command configurations verified without training')
+          PY
+      - name: Download the public prepared-data release anonymously
+        env:
+          GH_TOKEN: ''
+          GITHUB_TOKEN: ''
+        run: python -B download_data.py
+      - name: Verify all seven prepared datasets
+        run: |
+          for dataset in Electricity PEMS03 PEMS04 PEMS07 PEMS08 Solar AEMO5; do
+            python -B run.py --dataset "$dataset" --check-data
+          done
+
+  formal-release-title:
+    runs-on: ubuntu-22.04
+    needs: reviewer-access
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Verify the existing data assets
+        run: |
+          gh api "repos/$GH_REPO/releases/tags/data-v1.1.0" > release-before.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          release = json.loads(Path('release-before.json').read_text())
+          assert release['draft'] is False
+          assert len(release['assets']) == 2
+          archive = next(x for x in release['assets'] if x['name'] == 'CoReXNet_preprocessed_data_v1_1.zip')
+          assert archive['size'] == 271425829
+          assert archive['digest'] == 'sha256:74efbc72b231e080940a3b567e0718a8069e17a7adbb586a9851613a09ad276a'
+          PY
+      - name: Apply the formal release title and description
+        run: |
+          cat > release-notes.md <<'EOF'
+          Prepared benchmark datasets accompanying CoReXNet: Multivariate Time Series Forecasting via Common Response Reconstruction and Exchange.
+
+          The archive contains Electricity, PEMS03, PEMS04, PEMS07, PEMS08, Solar and AEMO5, including numerical arrays, training normalization parameters, standardized inputs, chronological splits and forecast-origin indices for L=96 and H=96/192/336/720.
+
+          [Code and documentation](https://github.com/thienbaov51-bot/CoReXNet) · [Data format](https://github.com/thienbaov51-bot/CoReXNet/blob/main/data/README.md)
+
+          Download the ZIP below or run `python download_data.py`.
+          EOF
+          gh release edit data-v1.1.0 --title 'CoReXNet Preprocessed Benchmark Datasets v1.1.0' --notes-file release-notes.md
+      - name: Verify the title and preserve all data assets
+        run: |
+          gh api "repos/$GH_REPO/releases/tags/data-v1.1.0" > release-after.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          before = json.loads(Path('release-before.json').read_text())
+          after = json.loads(Path('release-after.json').read_text())
+          assert after['name'] == 'CoReXNet Preprocessed Benchmark Datasets v1.1.0'
+          assert (before['id'], before['tag_name']) == (after['id'], after['tag_name'])
+          fields = ('id', 'name', 'size', 'digest')
+          assert [{k: a[k] for k in fields} for a in before['assets']] == [{k: a[k] for k in fields} for a in after['assets']]
+          print('Formal release title verified and all data assets preserved')
+          PY

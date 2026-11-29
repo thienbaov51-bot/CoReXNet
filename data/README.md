@@ -1,6 +1,6 @@
-# Preprocessed data
+# CoReXNet Preprocessed Benchmark Datasets
 
-[Download](https://github.com/thienbaov51-bot/CoReXNet/releases/tag/data-v1.1.0), or run `python download_data.py`. Files are placed in `data/processed/`.
+[Download version 1.1.0](https://github.com/thienbaov51-bot/CoReXNet/releases/tag/data-v1.1.0), or run `python download_data.py`. This single archive contains all seven prepared datasets. Files are placed in `data/processed/`.
 
 | Dataset | Rows | Channels | Train end | Validation end | Test end |
 | --- | ---: | ---: | ---: | ---: | ---: |
